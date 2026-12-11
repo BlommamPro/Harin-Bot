@@ -4,6 +4,8 @@ import { startGiveawayChecker } from '../../utils/giveawayHandler.js';
 import { setSupportChannel } from '../../utils/anticrash.js';
 import { setSupportChannelForErrors } from '../interaction/interactionCreate.js';
 import { startStatusRotation } from '../../utils/statusRotator.js';
+import { postBotStats } from '../../utils/discolisting.js';
+import { AutoPoster } from 'topgg-autoposter';
 
 export default {
   name: 'clientReady',
@@ -29,5 +31,39 @@ export default {
         logger.warn('No pude obtener el canal de soporte:', err.message);
       }
     }
+
+    await publicarStats(client);
+    setInterval(() => publicarStats(client), 12 * 60 * 60 * 1000);
+
+    if (process.env.TOPGG_TOKEN) {
+      const poster = AutoPoster(process.env.TOPGG_TOKEN, client);
+      
+      poster.on('posted', (stats) => {
+        logger.success(`[Top.gg] Stats publicadas: ${stats.serverCount} servidores`);
+      });
+      
+      poster.on('error', (err) => {
+        logger.error('[Top.gg] Error al publicar stats:', err.message);
+      });
+    } else {
+      logger.warn('[Top.gg] No se encontró TOPGG_TOKEN en el .env');
+    }
   },
 };
+
+async function publicarStats(client) {
+  const serverCount = client.guilds.cache.size;
+
+  let options = {};
+  if (client.shard) {
+    options = {
+      shardCount: client.shard.count,
+      shardId: client.shard.ids[0],
+    };
+  }
+
+  const result = await postBotStats(serverCount, options);
+  if (result) {
+    logger.success(`[DiscoListing] Stats publicadas: ${result.serverCount} servidores`);
+  }
+}
